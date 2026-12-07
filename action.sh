@@ -66,7 +66,10 @@ cleanup() {
   for _P in $LOCK; do vol_set "${_P%%:*}" "${_P##*:}"; done
   LOCK=""
 }
-trap cleanup EXIT INT TERM
+# EXIT restores the volume. INT/TERM must also LEAVE: a trap alone would run cleanup and then
+# carry on with the menu loop.
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT TERM
 
 # ---------------------------------------------------------------------------
 # Key reading (chooseport method, chainfire / ianmacd)
@@ -96,8 +99,8 @@ read_key() {
 # ---------------------------------------------------------------------------
 # Menu
 # ---------------------------------------------------------------------------
-NITEMS=8
-EXIT_ITEM=7
+NITEMS=10
+EXIT_ITEM=9
 
 opt_name() {
   case "$1" in
@@ -108,7 +111,9 @@ opt_name() {
     4) if [ "$ENABLE_ADB_LOCAL" = "1" ]; then echo "Turn local ADB off"; else echo "Turn local ADB on"; fi ;;
     5) echo "Reset boot guard" ;;
     6) echo "Send sample notification" ;;
-    7) echo "Exit" ;;
+    7) if [ "$PHANTOM_PROTECTION" = "1" ]; then echo "Turn phantom protection off"; else echo "Turn phantom protection on"; fi ;;
+    8) echo "Back up config" ;;
+    9) echo "Exit" ;;
   esac
 }
 
@@ -156,14 +161,29 @@ run_option() {
        nf_load_config
        nf_apply_all
        nf_notify_changes
-       echo "Local ADB: $(nf_status_of adb off)" ;;
+       echo "Local ADB: $(nf_status_of ADB OFF)" ;;
     5) nf_bootloop_reset
        echo "Boot guard reset. The module runs again on the next boot." ;;
     6) if [ "$ENABLE_NOTIFICATIONS" = "1" ]; then
-         nf_notify "NestroForge" "Sample notification from the Action menu - it works." sample
+         nf_notify "NestroForge" "A sample notification from the Action menu." sample
          echo "Sample notification sent."
        else
          echo "Notifications are off (nf notify on)."
+       fi ;;
+    7) if [ "$PHANTOM_PROTECTION" = "1" ]; then _N=0; else _N=1; fi
+       nf_config_set PHANTOM_PROTECTION "$_N"
+       nf_load_config
+       nf_phantom_early
+       nf_phantom_apply
+       nf_refresh_description
+       echo "Phantom guard: $(nf_status_of PHANTOM OFF)" ;;
+    8) _BF="$DATA_DIR/exports/NestroForge-backup-$(date +%Y%m%d-%H%M%S).tar"
+       mkdir -p "$DATA_DIR/exports"
+       if ( umask 077; tar -cf "$_BF" -C "$DATA_DIR" config.sh ) 2>/dev/null; then
+         chmod 600 "$_BF"; nf_prune_all
+         echo "Saved: $_BF (config only, no keybox)"
+       else
+         echo "Backup failed"
        fi ;;
   esac
 }

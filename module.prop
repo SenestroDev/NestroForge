@@ -1,7 +1,7 @@
 id=NestroForge
 name=NestroForge
-version=v1.7.0
-versionCode=170
+version=v2.0.0
+versionCode=200
 author=John Yusuf Habila
-description=Keybox and security patch for Tricky Store, optional loopback-only local ADB, nf command, boot-loop guard. https://github.com/SenestroDev/NestroForge
+description=Keybox and security patch for Tricky Store, optional loopback-only local ADB, nf command, boot-loop guard, phantom process killer off. https://github.com/SenestroDev/NestroForge
 updateJson=https://raw.githubusercontent.com/SenestroDev/NestroForge/main/update.json

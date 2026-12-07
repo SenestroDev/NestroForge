@@ -24,10 +24,10 @@ esac
 
 # Marker: exists only while THIS module turned ADB over TCP on. Stores the port.
 # Lives in DATA_DIR (not the module folder) so it survives module updates.
-ADB_LOCAL_MARKER="$DATA_DIR/.adb_local_enabled"
-ADB_STATUS_FILE="$DATA_DIR/.status_adb"
+ADB_LOCAL_MARKER="$DATA_DIR/.ADB_LOCAL_ENABLED"
+ADB_STATUS_FILE="$DATA_DIR/.ADB_STATUS"
 
-adb_log() { nf_log adb-local "$1"; }
+adb_log() { nf_log ADB-LOCAL "$1"; }
 adb_set_status() { echo "$1" > "$ADB_STATUS_FILE"; }
 
 # Print the TCP port adbd is already configured to use and return 0, or return 1.
@@ -88,17 +88,17 @@ adb_local_firewall_off() {
 # already added are rolled back, so nothing half-configured is left behind.
 adb_local_firewall_on() {
   if ! adb_fw_add iptables "$1"; then
-    adb_log "could not add the iptables (IPv4) rule for port $1"
+    adb_log "Could not add the iptables (IPv4) rule for port $1"
     return 1
   fi
   if command -v ip6tables >/dev/null 2>&1; then
     if ! adb_fw_add ip6tables "$1"; then
-      adb_log "could not add the ip6tables (IPv6) rule for port $1"
+      adb_log "Could not add the ip6tables (IPv6) rule for port $1"
       adb_local_firewall_off "$1"
       return 1
     fi
-  elif [ -s /proc/net/if_inet6 ]; then
-    # IPv6 is active on this device but there is no tool to firewall it
+  elif grep -qv ' lo$' /proc/net/if_inet6 2>/dev/null; then
+    # IPv6 is active on a real interface (not just loopback) but there is no tool to firewall it
     adb_log "IPv6 is active but ip6tables is missing"
     adb_local_firewall_off "$1"
     return 1
@@ -114,19 +114,19 @@ adb_local_enable() {
   if [ -f "$ADB_LOCAL_MARKER" ] && [ -n "$EXISTING" ] && [ "$EXISTING" = "$(cat "$ADB_LOCAL_MARKER" 2>/dev/null)" ]; then
     if [ "$EXISTING" != "$ADB_LOCAL_PORT" ]; then
       # The port in config.sh changed: close the old one, then open the new one below
-      adb_log "port changed ($EXISTING -> $ADB_LOCAL_PORT), reopening"
+      adb_log "Port changed ($EXISTING -> $ADB_LOCAL_PORT), reopening"
       adb_local_disable
       EXISTING=""
     else
       if adb_local_firewall_on "$EXISTING"; then
-        adb_set_status "loopback:$EXISTING"
+        adb_set_status "LOOPBACK:$EXISTING"
         return 0
       fi
       # The firewall could not be restored while adbd still listens on all
       # interfaces: close ADB over TCP instead of leaving it exposed.
-      adb_log "firewall could not be re-applied, closing ADB over TCP"
+      adb_log "Firewall could not be re-applied, closing ADB over TCP"
       adb_local_disable
-      adb_set_status "blocked"
+      adb_set_status "BLOCKED"
       return 1
     fi
   fi
@@ -135,14 +135,14 @@ adb_local_enable() {
     adb_log "ADB over TCP already available (port ${EXISTING:-$ADB_LOCAL_PORT}), leaving it alone"
     # Not ours: uninstall must never drop it, and we don't firewall it
     rm -f "$ADB_LOCAL_MARKER"
-    adb_set_status "external:${EXISTING:-$ADB_LOCAL_PORT}"
+    adb_set_status "EXTERNAL:${EXISTING:-$ADB_LOCAL_PORT}"
     return 0
   fi
 
   # Close the port to the network BEFORE opening it
   if ! adb_local_firewall_on "$ADB_LOCAL_PORT"; then
     adb_log "NOT enabling ADB over TCP: firewall rules could not be fully applied"
-    adb_set_status "blocked"
+    adb_set_status "BLOCKED"
     return 1
   fi
 
@@ -151,12 +151,12 @@ adb_local_enable() {
   nf_setprop service.adb.tcp.port "$ADB_LOCAL_PORT"
   echo "$ADB_LOCAL_PORT" > "$ADB_LOCAL_MARKER"
   adb_restart_adbd
-  adb_set_status "loopback:$ADB_LOCAL_PORT"
+  adb_set_status "LOOPBACK:$ADB_LOCAL_PORT"
 }
 
 # Drop the setting and firewall rules, but only if this module enabled them.
 adb_local_disable() {
-  adb_set_status "off"
+  adb_set_status "OFF"
   if [ ! -f "$ADB_LOCAL_MARKER" ]; then
     adb_log "ADB over TCP was not enabled by this module, nothing to drop"
     return 0
@@ -183,8 +183,8 @@ adb_local_disable() {
 # The rules live only in kernel memory. A background loop re-checks them while local
 # ADB is on, puts them back if something removed them, and closes ADB again if that
 # fails. It stops by itself as soon as the marker file is gone (ADB turned off).
-ADB_WD_PID_FILE="$DATA_DIR/.adb_watchdog.pid"
-ADB_WD_INTERVAL=60
+ADB_WD_PID_FILE="$DATA_DIR/.ADB_WATCHDOG.PID"
+ADB_WD_INTERVAL=30
 
 # adb_fw_present <port> - 0 if the DROP rule exists for IPv4 (and IPv6 when ip6tables exists)
 adb_fw_present() {
@@ -202,14 +202,14 @@ adb_watchdog_tick() {
   _WP="$(cat "$ADB_LOCAL_MARKER" 2>/dev/null)"
   [ -n "$_WP" ] || return 1
   adb_fw_present "$_WP" && return 0
-  adb_log "watchdog: firewall rule for port $_WP is missing, restoring it"
+  adb_log "Watchdog: firewall rule for port $_WP is missing, restoring it"
   if adb_local_firewall_on "$_WP"; then
-    adb_log "watchdog: rule restored"
+    adb_log "Watchdog: rule restored"
     return 0
   fi
-  adb_log "watchdog: could not restore the firewall, closing ADB over TCP"
+  adb_log "Watchdog: could not restore the firewall, closing ADB over TCP"
   adb_local_disable
-  adb_set_status "blocked"
+  adb_set_status "BLOCKED"
   nf_notify "NestroForge: local ADB closed" "The firewall rule for port $_WP disappeared and could not be restored, so ADB over TCP was turned off." adbwatch
   nf_refresh_description
   return 1
@@ -223,13 +223,13 @@ adb_watchdog_start() {
   if [ -n "$_OLD" ] && kill -0 "$_OLD" 2>/dev/null; then
     return 0
   fi
-  (
-    trap '' HUP
-    while sleep "$ADB_WD_INTERVAL"; do
-      adb_watchdog_tick || break
-    done
-    rm -f "$ADB_WD_PID_FILE"
-  ) >/dev/null 2>&1 </dev/null &
+  _WD='trap "" HUP; while sleep "$ADB_WD_INTERVAL"; do adb_watchdog_tick || break; done; rm -f "$ADB_WD_PID_FILE"'
+  # setsid detaches the loop from a `su -c` session (nf apply from Termux) so it is not killed with it
+  if command -v setsid >/dev/null 2>&1; then
+    setsid sh -c ". \"$MODDIR/common.sh\"; . \"$MODDIR/adb-local.sh\"; $_WD" >/dev/null 2>&1 </dev/null &
+  else
+    ( eval "$_WD" ) >/dev/null 2>&1 </dev/null &
+  fi
   echo $! > "$ADB_WD_PID_FILE"
-  adb_log "watchdog started (every ${ADB_WD_INTERVAL}s)"
+  adb_log "Watchdog started (every ${ADB_WD_INTERVAL}s)"
 }

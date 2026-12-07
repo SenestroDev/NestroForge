@@ -8,15 +8,18 @@
 MODDIR=${0%/*}
 . "$MODDIR/common.sh"
 
-nf_log post-fs-data "running"
+nf_log POST-FS-DATA "Running"
 
 # Boot-loop protection: after too many unfinished boots the module disables itself
 if ! nf_bootloop_check; then
-  nf_log post-fs-data "boot-loop protection is active, doing nothing this boot"
+  nf_log POST-FS-DATA "boot-loop protection is active, doing nothing this boot"
   exit 0
 fi
 
 nf_install_cli
+
+# Early-boot flag for phantom process protection (replaces the old system.prop)
+nf_phantom_early
 
 # Run with sh instead of sourcing: these scripts use exit.
 sh "$MODDIR/keybox.sh"

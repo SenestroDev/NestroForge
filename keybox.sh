@@ -16,8 +16,8 @@
 MODDIR=${0%/*}
 . "$MODDIR/common.sh"
 
-STATUS_FILE="$DATA_DIR/.status_keybox"
-SUM_FILE="$DATA_DIR/.keybox_last_sum"   # checksum of the last file WE wrote
+STATUS_FILE="$DATA_DIR/.KEYBOX_STATUS"
+SUM_FILE="$DATA_DIR/.KEYBOX_LAST_SUM"   # checksum of the last file WE wrote
 USER_SRC="$DATA_DIR/keybox.xml"
 BUNDLED_SRC="$MODDIR/keybox.xml"
 DST="$TS_TARGET_DIR/keybox.xml"
@@ -25,31 +25,31 @@ DST="$TS_TARGET_DIR/keybox.xml"
 # set_status <state> <log message>
 set_status() {
   echo "$1" > "$STATUS_FILE"
-  nf_log keybox "$2"
+  nf_log KEYBOX "$2"
 }
 
 if [ "$ENABLE_KEYBOX" != "1" ]; then
-  set_status disabled "disabled in config.sh"
+  set_status DISABLED "Disabled in config.sh"
   exit 0
 fi
 
 # Tricky Store not being there is a warning, not a stop: the file is harmless and
 # is picked up as soon as Tricky Store is installed / enabled.
 TS_STATE="$(nf_ts_state)"
-[ "$TS_STATE" = "ok" ] || nf_log keybox "WARNING: Tricky Store is $TS_STATE ($TS_MODULE_DIR)"
+[ "$TS_STATE" = "OK" ] || nf_log KEYBOX "WARNING: Tricky Store is $TS_STATE ($TS_MODULE_DIR)"
 
 if [ -f "$USER_SRC" ]; then
   SRC="$USER_SRC"; FROM=user
 elif [ -f "$BUNDLED_SRC" ]; then
   SRC="$BUNDLED_SRC"; FROM=bundled
 else
-  set_status nosource "no keybox found - put yours at $USER_SRC"
+  set_status NOSOURCE "No keybox found - put yours at $USER_SRC"
   exit 0
 fi
 
 # Cheap sanity check so a truncated / wrong file is never pushed into Tricky Store
 if ! grep -q '<Keybox' "$SRC" 2>/dev/null || ! grep -q '</AndroidAttestation>' "$SRC" 2>/dev/null; then
-  set_status invalid "$SRC does not look like a valid keybox.xml, NOT applied"
+  set_status INVALID "$SRC does not look like a valid keybox.xml, NOT applied"
   exit 1
 fi
 
@@ -61,7 +61,7 @@ if [ -f "$DST" ]; then
 
   if [ "$DST_SUM" = "$SRC_SUM" ]; then
     echo "$SRC_SUM" > "$SUM_FILE"
-    set_status ok "keybox already up to date ($FROM)"
+    set_status OK "keybox already up to date ($FROM)"
     exit 0
   fi
 
@@ -69,14 +69,14 @@ if [ -f "$DST" ]; then
   LAST_SUM="$(cat "$SUM_FILE" 2>/dev/null)"
   if [ "$DST_SUM" != "$LAST_SUM" ]; then
     if [ "$FROM" = "bundled" ] && [ "$KEYBOX_OVERWRITE_EXISTING" != "1" ]; then
-      set_status foreign "existing Tricky Store keybox kept (not written by NestroForge)"
+      set_status FOREIGN "Existing Tricky Store keybox kept (not written by NestroForge)"
       exit 0
     fi
     mkdir -p "$DATA_DIR/backup"
     BK="$DATA_DIR/backup/keybox.xml.$(date +%Y%m%d-%H%M%S)"
     if cp -f "$DST" "$BK"; then
       chmod 0600 "$BK"
-      nf_log keybox "backed up existing keybox to $BK"
+      nf_log KEYBOX "Backed up existing keybox to $BK"
     fi
   fi
 fi
@@ -84,9 +84,9 @@ fi
 TMP="$DST.nf.tmp"
 if cp -f "$SRC" "$TMP" && chmod 0600 "$TMP" && chown 0:0 "$TMP" && mv -f "$TMP" "$DST"; then
   echo "$SRC_SUM" > "$SUM_FILE"
-  set_status ok "keybox placed from $FROM source"
+  set_status OK "keybox placed from $FROM source"
 else
   rm -f "$TMP"
-  set_status error "failed to write $DST"
+  set_status ERROR "Failed to write $DST"
   exit 1
 fi

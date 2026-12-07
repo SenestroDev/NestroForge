@@ -55,12 +55,6 @@ if [ "$ROOT_MGR" = "Magisk" ] && [ -n "$MAGISK_VER_CODE" ] && [ "$MAGISK_VER_COD
 fi
 
 ui_print "- Device: $(getprop ro.product.model) ($(getprop ro.board.platform)), Android $(getprop ro.build.version.release)"
-# Only relevant when this zip actually ships a system.prop
-if unzip -l "$ZIPFILE" system.prop >/dev/null 2>&1 && [ "$(getprop ro.board.platform)" != "mt6768" ]; then
-  ui_print "! system.prop is written for MT6768 (Helio G85). Its tweaks are all"
-  ui_print "! disabled by default - review them before enabling on this device."
-fi
-
 if [ ! -d /data/adb/modules/tricky_store ] && [ ! -d /data/adb/modules_update/tricky_store ]; then
   ui_print "! Tricky Store is not installed - the keybox cannot be used until it is."
   ui_print "! Install Tricky Store, then reboot."
@@ -86,6 +80,17 @@ unzip -o "$ZIPFILE" -x 'META-INF/*' '*.md' '.git*' 'update.json' 'build.sh' 'dis
 nf_write_default_config
 ui_print "- Config: $CONFIG_FILE"
 
+# Old versions used lowercase names for hidden state files: carry them over / clean up
+nf_migrate_legacy
+mkdir -p "$DATA_DIR/boot.d" && chmod 700 "$DATA_DIR/boot.d"
+
+# A system.prop in the zip is applied at early boot whatever config.sh says. Since v1.9.0 the
+# phantom flag is set by post-fs-data.sh (so it follows PHANTOM_PROTECTION), so drop it.
+if [ -f "$MODPATH/system.prop" ]; then
+  rm -f "$MODPATH/system.prop"
+  ui_print "- Removed a stale system.prop from the install (settings live in config.sh now)"
+fi
+
 # Command line tool: /data/adb/NestroForge/bin/nf (also on PATH as `nf`)
 nf_install_cli
 ui_print "- CLI installed: /data/adb/NestroForge/bin/nf"
@@ -106,7 +111,7 @@ else
 fi
 
 # A fresh install starts with a clean boot-loop counter
-rm -f "$TRIP_FILE" "$DATA_DIR/.last_notified"
+rm -f "$TRIP_FILE" "$DATA_DIR/.LAST_NOTIFIED"
 echo 0 > "$BOOT_COUNT_FILE"
 
 if [ -f "$DATA_DIR/keybox.xml" ]; then
